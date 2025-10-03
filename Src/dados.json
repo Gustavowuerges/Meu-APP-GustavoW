@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "nome": "pinto",
+    "tipo": "pinto",
+    "descricao": "pinto",
+    "status": "planejando",
+    "dataInicio": "2025-10-03",
+    "dataFim": null,
+    "etapas": [],
+    "tempoGastoMin": 0,
+    "timer": {
+      "rodando": false,
+      "inicioISO": null
+    },
+    "inspiracoes": []
+  }
+]
