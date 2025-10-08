@@ -4,7 +4,6 @@
 const { select, input, checkbox } = require('@inquirer/prompts');
 const fs = require('fs').promises;
 const chalk = require('chalk');
-const figlet = require('figlet');
 const Table = require('cli-table3');
 const os = require('os');
 const path = require('path');
@@ -77,7 +76,7 @@ const gerarNovoId = () =>
 
 function banner() {
   console.clear();
-  const ascii = figlet.textSync('CRACKCÉL', { font: 'Standard' });
+  const ascii = (require('figlet')).textSync('CRACKCÉL', { font: 'Standard' });
   console.log(UI.titulo(ascii));
   console.log(UI.fraco('Gerencie suas obras do CRACKCÉL\n'));
   if (mensagem) {
