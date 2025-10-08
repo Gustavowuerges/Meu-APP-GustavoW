@@ -1,18 +1,20 @@
 [
   {
-    "id": 1,
-    "nome": "pinto",
-    "tipo": "pinto",
-    "descricao": "pinto",
-    "status": "planejando",
-    "dataInicio": "2025-10-03",
-    "dataFim": null,
-    "etapas": [],
-    "tempoGastoMin": 0,
-    "timer": {
-      "rodando": false,
-      "inicioISO": null
-    },
-    "inspiracoes": []
+    "id": 5,
+    "nome": "teste 1",
+    "tipo": "Teste",
+    "descricao": "apenas um teste",
+    "status": "concluido",
+    "dataInicio": "2025-10-08",
+    "dataFim": "2025-10-08",
+    "etapas": [
+      {
+        "nome": "Gerenciar teste",
+        "concluida": true,
+        "data": "2025-10-08"
+      }
+    ],
+    "inspiracoes": [],
+    "tempoGastoMin": 246
   }
 ]
