@@ -1,20 +1,26 @@
 [
   {
-    "id": 5,
-    "nome": "teste 1",
-    "tipo": "Teste",
-    "descricao": "apenas um teste",
-    "status": "concluido",
+    "id": 1,
+    "nome": "Teste",
+    "tipo": "teste",
+    "descricao": "teste",
+    "status": "planejando",
     "dataInicio": "2025-10-08",
-    "dataFim": "2025-10-08",
-    "etapas": [
-      {
-        "nome": "Gerenciar teste",
-        "concluida": true,
-        "data": "2025-10-08"
-      }
-    ],
+    "dataFim": null,
+    "etapas": [],
     "inspiracoes": [],
-    "tempoGastoMin": 246
+    "tempoGastoMin": 0
+  },
+  {
+    "id": 2,
+    "nome": "carlos",
+    "tipo": "sdada",
+    "descricao": "afawf",
+    "status": "planejando",
+    "dataInicio": "2025-10-08",
+    "dataFim": null,
+    "etapas": [],
+    "inspiracoes": [],
+    "tempoGastoMin": 0
   }
 ]
