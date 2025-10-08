@@ -1,0 +1,26 @@
+[
+  {
+    "id": 1,
+    "nome": "Teste",
+    "tipo": "teste",
+    "descricao": "teste",
+    "status": "planejando",
+    "dataInicio": "2025-10-08",
+    "dataFim": null,
+    "etapas": [],
+    "inspiracoes": [],
+    "tempoGastoMin": 0
+  },
+  {
+    "id": 2,
+    "nome": "carlos",
+    "tipo": "sdada",
+    "descricao": "afawf",
+    "status": "planejando",
+    "dataInicio": "2025-10-08",
+    "dataFim": null,
+    "etapas": [],
+    "inspiracoes": [],
+    "tempoGastoMin": 0
+  }
+]
