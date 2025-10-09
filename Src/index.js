@@ -9,77 +9,95 @@ const os = require('os');
 const path = require('path');
 
 let mensagem = chalk.cyan('Bem-vindo ao App CRACKCÉL');
-let criativos = [];
-const ARQUIVO = 'dados.json';
+let listaDeCriativos = [];
+const NOME_ARQUIVO_JSON = 'dados.json';
 
-/* ========================== Menus fixo para cada pagina e separadores ========================== */
-async function selectFixo({ message, choices }) {
-  const comSeparador = [
-    { name: '-----------------------', disabled: true },
-    ...choices,
-    { name: '-----------------------', disabled: true },
-  ];
-  return await select({
-    message,
-    choices: comSeparador,
-    pageSize: comSeparador.length,
+/* ========================== Menu Bonito ========================== */
+const LARGURA_COLUNA_LABEL = 26; // largura fixa para alinhar dicas
+
+function criarSeparador(titulo = '') { // linha horizontal com título opcional
+  const linha = '─'.repeat(Math.max(4, LARGURA_COLUNA_LABEL - titulo.length));
+  const texto = titulo ? ` ${titulo} ` : '';
+  return { name: chalk.gray(`┈┈${texto}${linha}`), disabled: true };
+}
+
+function criarOpcao({ icone = '•', rotulo, valor, cor = chalk.cyan, dica = '' }) {
+  const colunaRotulo = cor.bold(rotulo.padEnd(LARGURA_COLUNA_LABEL));
+  const colunaDica = dica ? chalk.gray(dica) : '';
+  return { name: `${icone}  ${colunaRotulo}${colunaDica}`, value: valor };
+}
+
+async function selectBonito({ message, choices }) {// select com header, footer e instruções
+  const opcoesDecoradas = [criarSeparador('MENU'), ...choices, criarSeparador()];
+  return select({
+    message: chalk.bold.cyan(message) + chalk.dim('  (↑↓ mover • Enter escolher)'),
+    choices: opcoesDecoradas,
+    pageSize: opcoesDecoradas.length,
     loop: false,
   });
 }
-/* ========================== Checkbox fixo para cada pagina e separadores ========================== */
 
-async function checkboxFixo({ message, choices, instructions = false }) {
-  const comSeparador = [
-    { name: '-----------------------', disabled: true },
-    ...choices,
-    { name: '-----------------------', disabled: true },
-  ];
-  return await checkbox({
-    message,
-    choices: comSeparador,
+// limpa tela (e o histórico/scrollback)
+function limparTela(comScrollback = true) {
+  if (comScrollback) {
+    // limpa buffer + scrollback e move o cursor pro topo
+    process.stdout.write('\x1B[2J\x1B[3J\x1B[H');
+  } else {
+    // só limpa a tela visível
+    process.stdout.write('\x1B[2J\x1B[H');
+  }
+}
+
+async function checkboxBonito({ message, choices, instructions = false }) {
+  const opcoesDecoradas = [criarSeparador('SELECIONE'), ...choices, criarSeparador()];
+  return checkbox({
+    message: chalk.bold.cyan(message) + chalk.dim('  (Espaço marca • Enter confirma)'),
+    choices: opcoesDecoradas,
     instructions,
-    pageSize: comSeparador.length,
+    pageSize: opcoesDecoradas.length,
     loop: false,
   });
 }
 
 /* ========================== Estilo/UI ========================== */
 const UI = {
-  titulo: (txt) => chalk.bold.cyan(txt),
-  ok: (txt) => '✅ ' + chalk.bold.green(txt),
-  erro: (txt) => '❌ ' + chalk.bold.red(txt),
-  aviso: (txt) => '⚠️  ' + chalk.bold.yellow(txt),
-  fraco: (txt) => chalk.dim(txt),
+  titulo: (texto) => chalk.bold.cyan(texto),
+  ok: (texto) => '✅ ' + chalk.bold.green(texto),
+  erro: (texto) => '❌ ' + chalk.bold.red(texto),
+  aviso: (texto) => '⚠️  ' + chalk.bold.yellow(texto),
+  fraco: (texto) => chalk.dim(texto),
 };
-const corStatus = (status) =>
-  status === 'concluido'
-    ? chalk.green('CONCLUÍDO')
-    : status === 'em_andamento'
-    ? chalk.cyan('EM ANDAMENTO')
-    : chalk.yellow('PLANEJANDO');
+
+function colorirStatus(statusDoCriativo) { 
+  if (statusDoCriativo === 'concluido') return chalk.green('CONCLUÍDO');
+  if (statusDoCriativo === 'em_andamento') return chalk.cyan('EM ANDAMENTO');
+  return chalk.yellow('PLANEJANDO');
+}
 
 /* ========================== Utilidades ========================== */
+const obterDataHojeISO = () => new Date().toISOString().slice(0, 10); // filtro de data
 
-/* ======================= formatação de datas e horas ==========================*/
-const dataHojeISO = () => new Date().toISOString().slice(0, 10);
+function formatarMinutos(totalDeMinutos = 0) {// formata minutos em "Xh Ymin" ou "Ymin"
+  const horasInteiras = Math.floor(totalDeMinutos / 60);// arrendonda para baixo
+  const minutosRestantes = totalDeMinutos % 60;
+  return horasInteiras ? `${horasInteiras}h ${minutosRestantes}min` : `${minutosRestantes}min`;
+}
 
-const formatarMinutos = (totalMinutos = 0) => {
-  const horas = Math.floor(totalMinutos / 60); 
-  const minutosRestantes = totalMinutos % 60; // horas e minutos arrendondados para baixo
-  return horas ? `${horas}h ${minutosRestantes}min` : `${minutosRestantes}min`; // exibe horas só se houver
-};
-
-const gerarNovoId = () =>
-  criativos.reduce((maiorId, criativo) => Math.max(maiorId, criativo.id || 0), 0) + 1; // próximo ID sequencial
+function gerarProximoId() {// gera próximo ID incremental
+  const maiorId = listaDeCriativos.reduce(
+    (maiorAteAgora, criativoAtual) => Math.max(maiorAteAgora, criativoAtual.id || 0),
+    0
+  );
+  return maiorId + 1;
+}
 
 /* ========================== Banner ========================== */
-
-function banner() {
-  console.clear();
-  const ascii = (require('figlet')).textSync('CRACKCÉL', { font: 'Standard' });
-  console.log(UI.titulo(ascii));
-  console.log(UI.fraco('Gerencie suas obras do CRACKCÉL\n'));
-  if (mensagem) {
+function exibirBanner() {
+  limparTela(true); 
+  const textoAscii = (require('figlet')).textSync('CRACKCÉL', { font: 'Standard' }); //aparecer o nome em ASCII
+  console.log(UI.titulo(textoAscii)); // título estilizado
+  console.log(UI.fraco('Gerencie suas obras do CRACKCÉL\n')); // subtítulo estilizado
+  if (mensagem) {// exibe mensagem pendente
     console.log(mensagem + '\n');
     mensagem = '';
   }
@@ -88,140 +106,182 @@ function banner() {
 /* ========================== Entradas com validação ========================== */
 async function lerTextoObrigatorio(pergunta) {
   while (true) {
-    const resposta = (await input({ message: pergunta })).trim();// trim para remover espaços em branco
+    const resposta = (await input({ message: pergunta })).trim();// remove espaços
     if (resposta) return resposta;
-    console.log(UI.erro('Valor inválido. Tente de novo.\n')); 
+    console.log(UI.erro('Valor inválido. Tente de novo.\n'));
   }
 }
 
-async function lerMinutos(pergunta, permitirZero = false) {
+async function lerNumeroDeMinutos(pergunta, permitirZero = false) {
   while (true) {
-    const valor = parseInt(await input({ message: pergunta }), 10); 
-    if (Number.isFinite(valor) && (permitirZero ? valor >= 0 : valor > 0)) return valor;
+    const valorDigitado = parseInt(await input({ message: pergunta }), 10); // converte para inteiro
+    const numeroValido = 
+      Number.isFinite(valorDigitado) && (permitirZero ? valorDigitado >= 0 : valorDigitado > 0);// valida número
+    if (numeroValido) return valorDigitado;// retorna número válido
     console.log(UI.erro('Número inválido.\n'));
   }
 }
 
-/* ========================== Manipulação de dados ========================== */
-async function carregarCriativos() {
+/* ========================== Persistência ========================== */
+async function carregarCriativosDoArquivo() {
   try {
-    const dados = await fs.readFile(ARQUIVO, 'utf-8');// lê o arquivo
-    const json = JSON.parse(dados);// tenta interpretar como JSON
-    criativos = Array.isArray(json) ? json : []; // garante que seja um array
+    const conteudo = await fs.readFile(NOME_ARQUIVO_JSON, 'utf-8');// lê arquivo
+    const jsonLido = JSON.parse(conteudo);// converte para JSON
+    listaDeCriativos = Array.isArray(jsonLido) ? jsonLido : []; // valida array
   } catch {
-    criativos = [];// se der erro, começa vazio
+    listaDeCriativos = [];// arquivo não existe ou erro de leitura
   }
 }
 
-async function salvarCriativos() {
-  await fs.writeFile(ARQUIVO, JSON.stringify(criativos, null, 2)); // salva com indentação de 2 espaços
+async function salvarCriativosNoArquivo() {
+  await fs.writeFile(NOME_ARQUIVO_JSON, JSON.stringify(listaDeCriativos, null, 2));// salva JSON formatado
 }
 
-async function backupAutomatico() {
+async function criarBackupAutomatico() {
   try {
-    const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);// marcar precisão o momento em que o evento ocorreu
-    await fs.mkdir('backups', { recursive: true });// cria a pasta se não existir
-    await fs.writeFile(`backups/backup-${timestamp}.json`, JSON.stringify(criativos, null, 2));// salva o backup
+    const carimbo = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);// formata data
+    await fs.mkdir('backups', { recursive: true });// cria pasta se não existir
+    await fs.writeFile(`backups/backup-${carimbo}.json`, JSON.stringify(listaDeCriativos, null, 2));// salva backup
   } catch {}
 }
 
-/* ========================== Escolher criativo ========================== */
+/* ========================== Selecionar Criativo ========================== */
 async function escolherCriativo() {
-  if (criativos.length === 0) {
+  if (listaDeCriativos.length === 0) {
     mensagem = UI.aviso('Não há criativos cadastrados.');
     return null;
   }
 
-  const idSelecionado = await selectFixo({
+  const idSelecionado = await selectBonito({
     message: 'Qual criativo?',
-    choices: criativos.map((criativo) => ({
-      name: `#${criativo.id} ${chalk.white(criativo.nome)} (${corStatus(criativo.status)})`, //exbição do nome e status colorido
-      value: criativo.id,
-    })),
+    choices: listaDeCriativos.map((criativoItem) => // opções decoradas
+      criarOpcao({
+        icone: '🎨',
+        cor: chalk.white,
+        rotulo: `#${criativoItem.id} ${criativoItem.nome} (${colorirStatus(criativoItem.status)})`,
+        valor: criativoItem.id,
+      })
+    ),
   });
 
-  const criativo = criativos.find((item) => item.id === idSelecionado);
+  const criativoSelecionado = listaDeCriativos.find(
+    (criativoItem) => criativoItem.id === idSelecionado
+  );
 
-  // Garantias de estrutura
-  criativo.etapas ||= [];
-  criativo.inspiracoes ||= [];
-  criativo.tempoGastoMin = Number.isFinite(criativo.tempoGastoMin) ? criativo.tempoGastoMin : 0; 
-  criativo.status ||= 'planejando';
+  // garantias de campos
+  criativoSelecionado.etapas ||= []; // se undefined, inicializa como array vazio
+  criativoSelecionado.inspiracoes ||= []; 
+  criativoSelecionado.tempoGastoMin = Number.isFinite(criativoSelecionado.tempoGastoMin) 
+    ? criativoSelecionado.tempoGastoMin // se for número, mantém, senão inicializa com 0
+    : 0;
+  criativoSelecionado.status ||= 'planejando';// se undefined, inicializa como 'planejando'
 
-  return criativo;
+  return criativoSelecionado;// retorna o criativo selecionado
+}
+
+/* ========================== Duplicatas (nome+tipo+descrição) ========================== */
+const normalizarTexto = (texto) => (texto || '').trim().toLowerCase(); // remove espaços e converte para minúsculas
+
+function existeCriativoIgual(nome, tipo, descricao) { // verifica duplicatas
+  const nomeNormalizado = normalizarTexto(nome);
+  const tipoNormalizado = normalizarTexto(tipo);
+  const descricaoNormalizada = normalizarTexto(descricao);
+
+  return listaDeCriativos.some(
+    (criativoItem) =>
+      normalizarTexto(criativoItem.nome) === nomeNormalizado &&// compara campos normalizados
+      normalizarTexto(criativoItem.tipo) === tipoNormalizado &&
+      normalizarTexto(criativoItem.descricao) === descricaoNormalizada // todos devem ser iguais
+  );
 }
 
 /* ========================== Ações ========================== */
 async function cadastrarCriativo() {
-  const nome = await lerTextoObrigatorio('Nome do criativo:');
-  const tipo = await lerTextoObrigatorio('Tipo do criativo:');
-  const descricao = await lerTextoObrigatorio('Descrição:');
+  const nomeCriativo = await lerTextoObrigatorio('Nome do criativo:');
+  const tipoCriativo = await lerTextoObrigatorio('Tipo do criativo:');
+  const descricaoCriativo = await lerTextoObrigatorio('Descrição:');
 
-  criativos.push({
-    id: gerarNovoId(),
-    nome,
-    tipo,
-    descricao,
+  if (existeCriativoIgual(nomeCriativo, tipoCriativo, descricaoCriativo)) {// verifica duplicata
+    mensagem = UI.erro('Já existe um criativo com o mesmo NOME, TIPO e DESCRIÇÃO.');
+    return;
+  }
+
+  listaDeCriativos.push({
+    id: gerarProximoId(),
+    nome: nomeCriativo,
+    tipo: tipoCriativo,
+    descricao: descricaoCriativo,
     status: 'planejando',
-    dataInicio: dataHojeISO(),
+    dataInicio: obterDataHojeISO(),
     dataFim: null,
-    etapas: [], // { nome, concluida, data }
+    etapas: [],
     inspiracoes: [],
     tempoGastoMin: 0,
   });
 
-  mensagem = UI.ok(`Criativo "${nome}" cadastrado.`);
+  mensagem = UI.ok(`Criativo "${nomeCriativo}" cadastrado.`);
 }
 
 async function gerenciarEtapas() {
-  const criativo = await escolherCriativo();
-  if (!criativo) return;
+  const criativoSelecionado = await escolherCriativo();
+  if (!criativoSelecionado) return;
 
   while (true) {
-    const acaoEtapas = await selectFixo({
-      message: `Etapas — ${criativo.nome}`,
+    const acaoEtapas = await selectBonito({
+      message: `Etapas — ${criativoSelecionado.nome}`,
       choices: [
-        { name: 'Adicionar etapa', value: 'add' },
-        { name: 'Marcar/Desmarcar concluídas', value: 'tick' },
-        { name: 'Voltar', value: 'back' },
+        criarOpcao({ icone: '➕', cor: chalk.green, rotulo: 'Adicionar etapa', valor: 'add' }),
+        criarOpcao({
+          icone: '✅',
+          cor: chalk.cyan,
+          rotulo: 'Marcar/Desmarcar concluídas',
+          valor: 'tick',
+        }),
+        criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
       ],
     });
     if (acaoEtapas === 'back') return;
 
     if (acaoEtapas === 'add') {
-      const nomeEtapa = await lerTextoObrigatorio('Nome da etapa:');
-      criativo.etapas.push({ nome: nomeEtapa, concluida: false, data: null });
-      if (criativo.status === 'planejando') criativo.status = 'em_andamento';
-      mensagem = UI.ok(`Etapa "${nomeEtapa}" adicionada.`);
+      const nomeDaEtapa = await lerTextoObrigatorio('Nome da etapa:');
+      criativoSelecionado.etapas.push({ nome: nomeDaEtapa, concluida: false, data: null });
+      if (criativoSelecionado.status === 'planejando') {
+        criativoSelecionado.status = 'em_andamento';
+      }
+      mensagem = UI.ok(`Etapa "${nomeDaEtapa}" adicionada.`);
       continue;
     }
 
     if (acaoEtapas === 'tick') {
-      if (criativo.etapas.length === 0) {
+      if (criativoSelecionado.etapas.length === 0) {
         mensagem = UI.aviso('Este criativo não tem etapas.');
         continue;
       }
 
-      const indicesConcluidos = await checkboxFixo({
-        message: 'Marque as concluídas:',
-        choices: criativo.etapas.map((etapa, indice) => ({ 
-          name: `${etapa.nome}${etapa.concluida ? ' ✓' : ''}`,
-          value: indice,
-          checked: etapa.concluida,
-        })),
-        instructions: false,
+      const indicesConcluidos = await checkboxBonito({
+        message: 'Marque as concluídas',
+        choices: criativoSelecionado.etapas.map((etapaItem, indiceEtapa) =>
+          criarOpcao({
+            icone: etapaItem.concluida ? '✓' : '·',// ícone condicional
+            cor: etapaItem.concluida ? chalk.green : chalk.white,// cor condicional
+            rotulo: etapaItem.nome,// rótulo é o nome da etapa
+            valor: indiceEtapa,// valor é o índice da etapa
+          })
+        ),
+        instructions: false,// desativa instruções
       });
 
-      const hoje = dataHojeISO();
-      criativo.etapas.forEach((etapa, indice) => {
-        etapa.concluida = indicesConcluidos.includes(indice);
-        etapa.data = etapa.concluida ? hoje : null;
+      const dataDeHoje = obterDataHojeISO();
+      criativoSelecionado.etapas.forEach((etapaItem, indiceEtapa) => {// atualiza cada etapa
+        etapaItem.concluida = indicesConcluidos.includes(indiceEtapa);
+        etapaItem.data = etapaItem.concluida ? dataDeHoje : null;// define data se concluída
       });
 
-      const todasConcluidas =
-        criativo.etapas.length > 0 && criativo.etapas.every((etapa) => etapa.concluida);
-      criativo.status = todasConcluidas ? 'concluido' : 'em_andamento';
-      criativo.dataFim = todasConcluidas ? hoje : null; // se todas concluídas, define dataFim
+      const todasAsEtapasConcluidas =
+        criativoSelecionado.etapas.length > 0 &&
+        criativoSelecionado.etapas.every((etapaItem) => etapaItem.concluida);// verifica se todas concluídas
+      criativoSelecionado.status = todasAsEtapasConcluidas ? 'concluido' : 'em_andamento';
+      criativoSelecionado.dataFim = todasAsEtapasConcluidas ? dataDeHoje : null;
 
       mensagem = UI.ok('Etapas atualizadas.');
     }
@@ -229,34 +289,36 @@ async function gerenciarEtapas() {
 }
 
 async function gerenciarInspiracoes() {
-  const criativo = await escolherCriativo();
-  if (!criativo) return;
+  const criativoSelecionado = await escolherCriativo();
+  if (!criativoSelecionado) return;
 
-  const acaoInspiracao = await selectFixo({
-    message: `Inspirações — ${criativo.nome}`,
+  const acaoInspiracao = await selectBonito({
+    message: `Inspirações — ${criativoSelecionado.nome}`,
     choices: [
-      { name: 'Adicionar link/nota', value: 'add' },
-      { name: 'Listar', value: 'listar' },
-      { name: 'Remover', value: 'remover' },
-      { name: 'Voltar', value: 'back' },
+      criarOpcao({ icone: '➕', cor: chalk.green, rotulo: 'Adicionar link/nota', valor: 'add' }),
+      criarOpcao({ icone: '📝', cor: chalk.white, rotulo: 'Listar', valor: 'listar' }),
+      criarOpcao({ icone: '🗑️', cor: chalk.red, rotulo: 'Remover', valor: 'remover' }),
+      criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
     ],
   });
   if (acaoInspiracao === 'back') return;
 
   if (acaoInspiracao === 'add') {
-    const texto = await lerTextoObrigatorio('Cole o link ou escreva a nota:');
-    criativo.inspiracoes.push(texto);
+    const textoInspiracao = await lerTextoObrigatorio('Cole o link ou escreva a nota:');
+    criativoSelecionado.inspiracoes.push(textoInspiracao);
     mensagem = UI.ok('Inspiração adicionada.');
     return;
   }
 
   if (acaoInspiracao === 'listar') {
     console.clear();
-    console.log(UI.titulo(`Inspirações — ${criativo.nome}\n`));
-    if (criativo.inspiracoes.length === 0) {
+    console.log(UI.titulo(`Inspirações — ${criativoSelecionado.nome}\n`));
+    if (criativoSelecionado.inspiracoes.length === 0) {
       console.log(UI.fraco('Nenhuma inspiração ainda.\n'));
     } else {
-      criativo.inspiracoes.forEach((insp, i) => console.log(`${i + 1}. ${insp}`));
+      criativoSelecionado.inspiracoes.forEach((textoInspiracao, indiceInspiracao) => // exibe cada inspiração
+        console.log(`${indiceInspiracao + 1}. ${textoInspiracao}`)
+      );
       console.log('');
     }
     await input({ message: 'Enter para voltar' });
@@ -264,100 +326,124 @@ async function gerenciarInspiracoes() {
   }
 
   if (acaoInspiracao === 'remover') {
-    if (criativo.inspiracoes.length === 0) {
+    if (criativoSelecionado.inspiracoes.length === 0) {
       mensagem = UI.aviso('Nada para remover.');
       return;
     }
-    const indice = await selectFixo({
+    const indiceEscolhido = await selectBonito({// escolhe qual remover
       message: 'Qual remover?',
       choices: [
-        ...criativo.inspiracoes.map((insp, i) => ({ name: `${i + 1}. ${insp}`, value: i })),// lista as inspirações com índice
-        { name: 'Cancelar', value: -1 },
+        ...criativoSelecionado.inspiracoes.map((textoInspiracao, indiceInspiracao) =>
+          criarOpcao({
+            icone: '•',
+            cor: chalk.white,
+            rotulo: `${indiceInspiracao + 1}. ${textoInspiracao}`,
+            valor: indiceInspiracao,
+          })
+        ),
+        criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Cancelar', valor: -1 }),
       ],
     });
-    if (indice === -1) return;
-    criativo.inspiracoes.splice(indice, 1);
+    if (indiceEscolhido === -1) return;
+    criativoSelecionado.inspiracoes.splice(indiceEscolhido, 1);
     mensagem = UI.ok('Inspiração removida.');
   }
 }
 
-async function registrarTempo() {
-  const criativo = await escolherCriativo(); 
-  if (!criativo) return;
+async function registrarTempo() {// adicionar ou definir tempo
+  const criativoSelecionado = await escolherCriativo();
+  if (!criativoSelecionado) return;
 
-  const acaoTempo = await selectFixo({
-    message: `Tempo — ${criativo.nome} | Total: ${formatarMinutos(criativo.tempoGastoMin)}`,// mostra o total atual
+  const acaoTempo = await selectBonito({
+    message: `Tempo — ${criativoSelecionado.nome} | Total: ${formatarMinutos(
+      criativoSelecionado.tempoGastoMin
+    )}`,
     choices: [
-      { name: 'Somar minutos', value: 'add' },
-      { name: 'Definir total', value: 'set' },
-      { name: 'Voltar', value: 'back' },
+      criarOpcao({ icone: '➕', cor: chalk.green, rotulo: 'Somar minutos', valor: 'add' }),
+      criarOpcao({ icone: '📝', cor: chalk.white, rotulo: 'Definir total', valor: 'set' }),
+      criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
     ],
   });
   if (acaoTempo === 'back') return;
 
   if (acaoTempo === 'add') {
-    const minutos = await lerMinutos('Minutos a somar (ex: 120):');
-    criativo.tempoGastoMin += minutos;
-    mensagem = UI.ok(`+${minutos} min → Total ${formatarMinutos(criativo.tempoGastoMin)}`);// mostra o total atualizado
+    const minutosParaSomar = await lerNumeroDeMinutos('Minutos a somar (ex: 120):');
+    criativoSelecionado.tempoGastoMin += minutosParaSomar;
+    mensagem = UI.ok(
+      `+${minutosParaSomar} min → Total ${formatarMinutos(criativoSelecionado.tempoGastoMin)}`
+    );
   } else {
-    const minutos = await lerMinutos('Novo total em minutos (ex: 120):', true);
-    criativo.tempoGastoMin = minutos; 
-    mensagem = UI.ok(`Total ajustado para ${formatarMinutos(criativo.tempoGastoMin)}`);
+    const novoTotalMinutos = await lerNumeroDeMinutos('Novo total em minutos (ex: 120):', true);
+    criativoSelecionado.tempoGastoMin = novoTotalMinutos;
+    mensagem = UI.ok(
+      `Total ajustado para ${formatarMinutos(criativoSelecionado.tempoGastoMin)}`
+    );
   }
 }
 
 async function verGaleria() {
-  const concluidos = criativos.filter((c) => c.status === 'concluido');  
-  if (concluidos.length === 0) {
+  const criativosConcluidos = listaDeCriativos.filter(
+    (criativoItem) => criativoItem.status === 'concluido'
+  );
+  if (criativosConcluidos.length === 0) {
     mensagem = UI.aviso('Nenhum criativo concluído ainda.');
     return;
   }
 
-  const idSelecionado = await selectFixo({// lista apenas os concluídos
+  const idSelecionado = await selectBonito({
     message: 'Galeria — escolha',
     choices: [
-      ...concluidos.map((criativo) => ({
-        name: `#${criativo.id} ${criativo.nome} • ${formatarMinutos(criativo.tempoGastoMin)}`,// mostra o tempo gasto
-        value: criativo.id,
-      })),
-      { name: 'Voltar', value: -1 },
+      ...criativosConcluidos.map((criativoItem) =>
+        criarOpcao({// opções decoradas
+          icone: '🖼️',
+          cor: chalk.white,
+          rotulo: `#${criativoItem.id} ${criativoItem.nome} • ${formatarMinutos( // tempo gasto
+            criativoItem.tempoGastoMin
+          )}`,
+          valor: criativoItem.id,
+        })
+      ),
+      criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: -1 }),
     ],
   });
   if (idSelecionado === -1) return;
 
-  const criativo = criativos.find((c) => c.id === idSelecionado);
+  const criativoSelecionado = listaDeCriativos.find(
+    (criativoItem) => criativoItem.id === idSelecionado
+  );
 
   console.clear();
-  console.log(UI.titulo('Resumo do Criativo') + '\n');
-  console.log(`Nome:   ${chalk.white(criativo.nome)}`);
-  console.log(`Tipo:   ${chalk.white(criativo.tipo)}`);
-  console.log(`Status: ${corStatus(criativo.status)}`);
-  console.log(`Início: ${criativo.dataInicio}  Fim: ${criativo.dataFim || '-'}`);
-  console.log(`Tempo:  ${formatarMinutos(criativo.tempoGastoMin)}\n`);
+  console.log(UI.titulo('Resumo do Criativo') + '\n');// título estilizado
+  console.log(`Nome:   ${chalk.white(criativoSelecionado.nome)}`);// detalhes
+  console.log(`Tipo:   ${chalk.white(criativoSelecionado.tipo)}`);
+  console.log(`Status: ${colorirStatus(criativoSelecionado.status)}`);
+  console.log(`Início: ${criativoSelecionado.dataInicio}  Fim: ${criativoSelecionado.dataFim || '-'}`);
+  console.log(`Tempo:  ${formatarMinutos(criativoSelecionado.tempoGastoMin)}\n`);
 
-  const totalEtapas = criativo.etapas.length;
-  const concluidas = criativo.etapas.filter((etapa) => etapa.concluida).length;// conta as etapas concluídas
-  if (totalEtapas) {
-    const tabela = new Table({// tabela para exibir as etapas
-      head: ['#', 'Etapa', 'Feita', 'Data'].map((h) => chalk.bold(h)),// cabeçalho em negrito
+  const totalDeEtapas = criativoSelecionado.etapas.length;// total de etapas
+  if (totalDeEtapas) {
+    const tabelaDeEtapas = new Table({
+      head: ['#', 'Etapa', 'Feita', 'Data'].map((cab) => chalk.bold(cab)),// cabeçalho
       style: { head: [], border: [] },
     });
-    criativo.etapas.forEach((etapa, i) =>// adiciona cada etapa na tabela
-      tabela.push([
-        (i + 1).toString().padStart(2, ' '),
-        etapa.nome,
-        etapa.concluida ? chalk.green('✓') : chalk.gray('—'),
-        etapa.data || '-',
-      ]),
+    criativoSelecionado.etapas.forEach((etapaItem, indiceEtapa) =>// para cada etapa
+      tabelaDeEtapas.push([// adiciona linha para cada etapa
+        (indiceEtapa + 1).toString().padStart(2, ' '),
+        etapaItem.nome,
+        etapaItem.concluida ? chalk.green('✓') : chalk.gray('—'),// ícone condicional
+        etapaItem.data || '-',
+      ])
     );
-    console.log(tabela.toString() + '\n');// exibe a tabela
+    console.log(tabelaDeEtapas.toString() + '\n');// exibe tabela
   } else {
-    console.log(UI.fraco('Sem etapas ainda.\n'));
+    console.log(UI.fraco('Sem etapas ainda.\n'));// mensagem se não houver etapas
   }
 
-  if (criativo.inspiracoes.length) {
-    console.log(UI.titulo('Inspirações'));
-    criativo.inspiracoes.forEach((insp, i) => console.log(`${i + 1}. ${insp}`));// lista as inspirações
+  if (criativoSelecionado.inspiracoes.length) {// exibe inspirações se houver
+    console.log(UI.titulo('Inspirações'));// título estilizado
+    criativoSelecionado.inspiracoes.forEach((textoInspiracao, indiceInspiracao) =>
+      console.log(`${indiceInspiracao + 1}. ${textoInspiracao}`)// exibe cada inspiração
+    );
     console.log('');
   }
   await input({ message: 'Enter para voltar' });
@@ -365,118 +451,130 @@ async function verGaleria() {
 
 /* ========================== Listar / Filtrar ========================== */
 async function listarOuFiltrarCriativos() {
-  if (criativos.length === 0) {
+  if (listaDeCriativos.length === 0) {
     mensagem = UI.aviso('Nenhum criativo cadastrado.');
     return;
   }
 
-  const modo = await selectFixo({
+  const modoDeLista = await selectBonito({ // escolher modo de listagem
     message: 'Listar/Filtrar',
     choices: [
-      { name: 'Todos', value: 'todos' },
-      { name: 'Filtrar por STATUS', value: 'status' },
-      { name: 'Filtrar por TIPO', value: 'tipo' },
-      { name: 'Voltar', value: 'back' },
+      criarOpcao({ icone: '📃', cor: chalk.white, rotulo: 'Todos', valor: 'todos' }),
+      criarOpcao({ icone: '🏷️', cor: chalk.cyan, rotulo: 'Filtrar por STATUS', valor: 'status' }),
+      criarOpcao({ icone: '🧩', cor: chalk.yellow, rotulo: 'Filtrar por TIPO', valor: 'tipo' }),
+      criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
     ],
   });
-  if (modo === 'back') return;
+  if (modoDeLista === 'back') return;
 
-  let lista = [...criativos];
+  let listaFiltrada = [...listaDeCriativos];
 
-  if (modo === 'status') {
-    const statusEscolhido = await selectFixo({
+  if (modoDeLista === 'status') {
+    const statusEscolhido = await selectBonito({
       message: 'Qual status?',
       choices: [
-        { name: 'planejando', value: 'planejando' },
-        { name: 'em_andamento', value: 'em_andamento' },
-        { name: 'concluido', value: 'concluido' },
-        { name: 'Voltar', value: 'back' },
+        criarOpcao({ icone: '•', rotulo: 'planejando', valor: 'planejando' }),
+        criarOpcao({ icone: '•', rotulo: 'em_andamento', valor: 'em_andamento' }),
+        criarOpcao({ icone: '•', rotulo: 'concluido', valor: 'concluido' }),
+        criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
       ],
-  });
+    });
     if (statusEscolhido === 'back') return;
-    lista = lista.filter((criativo) => criativo.status === statusEscolhido);
+    listaFiltrada = listaFiltrada.filter(
+      (criativoItem) => criativoItem.status === statusEscolhido
+    );
   }
 
-  if (modo === 'tipo') {
-    const tiposUnicos = [...new Set(criativos.map((criativo) => criativo.tipo))].filter(Boolean); // tipos únicos e não vazios
+  if (modoDeLista === 'tipo') {// filtrar por tipo
+    const tiposUnicos = [...new Set(listaDeCriativos.map((criativoItem) => criativoItem.tipo))].filter(Boolean);
     if (tiposUnicos.length === 0) {
       mensagem = UI.aviso('Nenhum tipo para filtrar.');
       return;
     }
-    const tipoEscolhido = await selectFixo({// lista os tipos únicos
+    const tipoEscolhido = await selectBonito({
       message: 'Qual tipo?',
-      choices: [...tiposUnicos.map((t) => ({ name: t, value: t })), { name: 'Voltar', value: 'back' }],// mapeia para o formato esperado
+      choices: [
+        ...tiposUnicos.map((tipoUnico) =>
+          criarOpcao({ icone: '•', rotulo: tipoUnico, valor: tipoUnico })
+        ),
+        criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Voltar', valor: 'back' }),
+      ],
     });
     if (tipoEscolhido === 'back') return;
-    lista = lista.filter((criativo) => criativo.tipo === tipoEscolhido);// filtra pelo tipo escolhido
+    listaFiltrada = listaFiltrada.filter((criativoItem) => criativoItem.tipo === tipoEscolhido);
   }
 
   console.clear();
   console.log(UI.titulo('Lista de Criativos') + '\n');
 
-  if (lista.length === 0) {
+  if (listaFiltrada.length === 0) {
     console.log('— Sem resultados —\n');
     await input({ message: 'Enter para voltar' });
     return;
   }
 
-  const tabela = new Table({// tabela para exibir os criativos
-    head: ['ID', 'Nome', 'Tipo', 'Status', 'Tempo', 'Etapas'].map((h) => chalk.bold(h)),
+  const tabelaDeCriativos = new Table({
+    head: ['ID', 'Nome', 'Tipo', 'Status', 'Tempo', 'Etapas'].map((cab) => chalk.bold(cab)),
     style: { head: [], border: [] },
   });
 
-  lista.forEach((criativo) => {// adiciona cada criativo na tabela
-    const feitas = (criativo.etapas || []).filter((etapa) => etapa.concluida).length;
-    const total = (criativo.etapas || []).length;
-    tabela.push([
-      criativo.id,
-      criativo.nome,
-      criativo.tipo,
-      criativo.status,
-      formatarMinutos(criativo.tempoGastoMin || 0),
-      `${feitas}/${total}`,
+  listaFiltrada.forEach((criativoItem) => {
+    const etapasConcluidas = (criativoItem.etapas || []).filter((etapaItem) => etapaItem.concluida).length;
+    const totalDeEtapas = (criativoItem.etapas || []).length;
+    tabelaDeCriativos.push([
+      criativoItem.id,
+      criativoItem.nome,
+      criativoItem.tipo,
+      criativoItem.status,
+      formatarMinutos(criativoItem.tempoGastoMin || 0),
+      `${etapasConcluidas}/${totalDeEtapas}`,
     ]);
   });
 
-  console.log(tabela.toString() + '\n');
+  console.log(tabelaDeCriativos.toString() + '\n');
   await input({ message: 'Enter para voltar' });
 }
 
 /* ========================== Buscar ========================== */
 async function buscarCriativos() {
-  if (criativos.length === 0) {
+  if (listaDeCriativos.length === 0) {
     mensagem = UI.aviso('Nenhum criativo.');
     return;
   }
-  const termoBusca = (await input({ message: 'Buscar (nome, tipo, descrição, etapa, inspiração):' }))
+  const termoDeBusca = (await input({ message: 'Buscar (nome, tipo, descrição, etapa, inspiração):' }))
     .toLowerCase()
     .trim();
-  if (!termoBusca) {
+  if (!termoDeBusca) {
     mensagem = UI.aviso('Busca vazia.');
     return;
   }
 
-  const corresponde = (criativo) =>// verifica se o termo de busca está em algum campo relevante
-    [criativo.nome, criativo.tipo, criativo.descricao, ...(criativo.inspiracoes || []), ...(criativo.etapas || []).map((etapa) => etapa.nome)]// cria um array com os campos a serem buscados
-      .some((valor) => (valor || '').toLowerCase().includes(termoBusca));// verifica se algum campo contém o termo de busca
+  const criativoCorrespondeAoTermo = (criativoItem) =>
+    [
+      criativoItem.nome,
+      criativoItem.tipo,
+      criativoItem.descricao,
+      ...(criativoItem.inspiracoes || []),
+      ...(criativoItem.etapas || []).map((etapaItem) => etapaItem.nome),
+    ].some((valorCampo) => (valorCampo || '').toLowerCase().includes(termoDeBusca));
 
-  const resultados = criativos.filter(corresponde);// filtra os criativos que correspondem
+  const resultadosEncontrados = listaDeCriativos.filter(criativoCorrespondeAoTermo);
 
   console.clear();
-  console.log(UI.titulo(`Resultados para "${termoBusca}" (${resultados.length})\n`));
-  if (resultados.length === 0) {
+  console.log(UI.titulo(`Resultados para "${termoDeBusca}" (${resultadosEncontrados.length})\n`));
+  if (resultadosEncontrados.length === 0) {
     console.log('— Sem resultados —\n');
     await input({ message: 'Enter para voltar' });
     return;
   }
 
-  resultados.forEach((criativo) => {// exibe cada resultado
-    const feitas = (criativo.etapas || []).filter((etapa) => etapa.concluida).length;
-    const total = (criativo.etapas || []).length;
+  resultadosEncontrados.forEach((criativoItem) => {
+    const etapasConcluidas = (criativoItem.etapas || []).filter((etapaItem) => etapaItem.concluida).length;
+    const totalDeEtapas = (criativoItem.etapas || []).length;
     console.log(
-      `#${criativo.id} | ${criativo.nome} [${criativo.tipo}] — ${criativo.status} — ${formatarMinutos(
-        criativo.tempoGastoMin || 0,
-      )} — etapas ${feitas}/${total}`,
+      `#${criativoItem.id} | ${criativoItem.nome} [${criativoItem.tipo}] — ${criativoItem.status} — ${formatarMinutos(
+        criativoItem.tempoGastoMin || 0
+      )} — etapas ${etapasConcluidas}/${totalDeEtapas}`
     );
   });
   console.log('');
@@ -484,40 +582,40 @@ async function buscarCriativos() {
 }
 
 /* ========================== Exportar CSV ========================== */
-async function localizarDesktop() {// tenta localizar a pasta Desktop em diferentes cenários
-  const home = os.homedir();// diretório home do usuário
-  const candidatos = [// possíveis caminhos para a área de trabalho
-    path.join(home, 'Desktop'),
-    path.join(home, 'OneDrive', 'Desktop'),
-    path.join(home, 'OneDrive', 'Área de Trabalho'),
-    path.join(home, 'Área de Trabalho'),
+async function localizarDiretorioDesktop() {
+  const diretorioHome = os.homedir();
+  const possiveisPastas = [
+    path.join(diretorioHome, 'Desktop'),
+    path.join(diretorioHome, 'OneDrive', 'Desktop'),
+    path.join(diretorioHome, 'OneDrive', 'Área de Trabalho'),
+    path.join(diretorioHome, 'Área de Trabalho'),
   ];
-  for (const pasta of candidatos) {// verifica cada caminho
+  for (const caminhoPasta of possiveisPastas) {
     try {
-      await fs.access(pasta);
-      return pasta;
+      await fs.access(caminhoPasta);
+      return caminhoPasta;
     } catch {}
   }
-  return process.cwd();// se não encontrar, usa o diretório atual
+  return process.cwd();
 }
 
 function csvCelula(valor) {
-  const seguro = String(valor ?? '').replace(/"/g, '""');
-  return `"${seguro}"`;
+  const textoSeguro = String(valor ?? '').replace(/"/g, '""');
+  return `"${textoSeguro}"`;
 }
 
-async function exportarCSV() {// exporta dois arquivos CSV: visão geral e detalhado
-  if (criativos.length === 0) {
+async function exportarCSV() {
+  if (listaDeCriativos.length === 0) {
     mensagem = 'Nada para exportar.';
     return;
   }
 
-  const separador = ';';
-  const BOM = '\ufeff';
-  const pastaDesktop = await localizarDesktop();
+  const SEPARADOR = ';';
+  const BOM_UTF8 = '\ufeff';
+  const pastaDesktop = await localizarDiretorioDesktop();
 
-  // Visão geral
-  const cabecalho1 = [
+  // visão geral
+  const cabecalhoGeral = [
     'ID',
     'Nome',
     'Tipo',
@@ -530,36 +628,42 @@ async function exportarCSV() {// exporta dois arquivos CSV: visão geral e detal
     'Etapas total',
     'Progresso (%)',
   ];
-  const linhas1 = [cabecalho1.join(separador)];
+  const linhasGerais = [cabecalhoGeral.join(SEPARADOR)];
 
-  criativos.forEach((criativo) => {
-    const etapas = criativo.etapas || [];
-    const feitas = etapas.filter((etapa) => etapa.concluida).length;
-    const total = etapas.length;
-    const progresso = total ? Math.round((feitas / total) * 100) : 0;
-    const tempoFmt = formatarMinutos(criativo.tempoGastoMin || 0);
+  listaDeCriativos.forEach((criativoItem) => {
+    const etapas = criativoItem.etapas || [];
+    const quantidadeConcluidas = etapas.filter((etapaItem) => etapaItem.concluida).length;
+    const quantidadeTotal = etapas.length;
+    const percentualProgresso = quantidadeTotal
+      ? Math.round((quantidadeConcluidas / quantidadeTotal) * 100)
+      : 0;
+    const tempoFormatado = formatarMinutos(criativoItem.tempoGastoMin || 0);
 
-    linhas1.push(
+    linhasGerais.push(
       [
-        criativo.id,
-        csvCelula(criativo.nome),
-        csvCelula(criativo.tipo),
-        criativo.status,
-        criativo.dataInicio,
-        criativo.dataFim || '',
-        criativo.tempoGastoMin || 0,
-        csvCelula(tempoFmt),
-        feitas,
-        total,
-        progresso,
-      ].join(separador),
+        criativoItem.id,
+        csvCelula(criativoItem.nome),
+        csvCelula(criativoItem.tipo),
+        criativoItem.status,
+        criativoItem.dataInicio,
+        criativoItem.dataFim || '',
+        criativoItem.tempoGastoMin || 0,
+        csvCelula(tempoFormatado),
+        quantidadeConcluidas,
+        quantidadeTotal,
+        percentualProgresso,
+      ].join(SEPARADOR)
     );
   });
 
-  await fs.writeFile(path.join(pastaDesktop, 'criativos.csv'), BOM + linhas1.join('\r\n'), 'utf-8');// salva o arquivo CSV
+  await fs.writeFile(
+    path.join(pastaDesktop, 'criativos.csv'),
+    BOM_UTF8 + linhasGerais.join('\r\n'),
+    'utf-8'
+  );
 
-  // Detalhado
-  const cabecalho2 = [
+  // detalhado
+  const cabecalhoDetalhado = [
     'ID',
     'Nome',
     'Tipo',
@@ -572,106 +676,114 @@ async function exportarCSV() {// exporta dois arquivos CSV: visão geral e detal
     'Etapas pendentes',
     'Inspirações',
   ];
-  const linhas2 = [cabecalho2.join(separador)];
+  const linhasDetalhadas = [cabecalhoDetalhado.join(SEPARADOR)];
 
-  criativos.forEach((criativo) => {// para cada criativo, prepara as listas de etapas e inspirações
-    const etapas = criativo.etapas || [];
-    const feitasLista = etapas.filter((e) => e.concluida).map((e) => e.nome).join(' | ');// nomes das etapas concluídas
-    const pendentesLista = etapas.filter((e) => !e.concluida).map((e) => e.nome).join(' | ');// nomes das etapas pendentes
-    const inspLista = (criativo.inspiracoes || []).join(' | ');// todas as inspirações
-    const tempoFmt = formatarMinutos(criativo.tempoGastoMin || 0);// tempo formatado
+  listaDeCriativos.forEach((criativoItem) => {
+    const etapas = criativoItem.etapas || [];
+    const listaNomesConcluidas = etapas.filter((e) => e.concluida).map((e) => e.nome).join(' | ');
+    const listaNomesPendentes = etapas.filter((e) => !e.concluida).map((e) => e.nome).join(' | ');
+    const listaInspiracoes = (criativoItem.inspiracoes || []).join(' | ');
+    const tempoFormatado = formatarMinutos(criativoItem.tempoGastoMin || 0);
 
-    linhas2.push(
+    linhasDetalhadas.push(
       [
-        criativo.id,
-        csvCelula(criativo.nome),
-        csvCelula(criativo.tipo),
-        criativo.status,
-        criativo.dataInicio,
-        criativo.dataFim || '',
-        criativo.tempoGastoMin || 0,
-        csvCelula(tempoFmt),
-        csvCelula(feitasLista),
-        csvCelula(pendentesLista),
-        csvCelula(inspLista),
-      ].join(separador),
+        criativoItem.id,
+        csvCelula(criativoItem.nome),
+        csvCelula(criativoItem.tipo),
+        criativoItem.status,
+        criativoItem.dataInicio,
+        criativoItem.dataFim || '',
+        criativoItem.tempoGastoMin || 0,
+        csvCelula(tempoFormatado),
+        csvCelula(listaNomesConcluidas),
+        csvCelula(listaNomesPendentes),
+        csvCelula(listaInspiracoes),
+      ].join(SEPARADOR)
     );
   });
 
   await fs.writeFile(
     path.join(pastaDesktop, 'criativos_detalhado.csv'),
-    BOM + linhas2.join('\r\n'),
-    'utf-8',
+    BOM_UTF8 + linhasDetalhadas.join('\r\n'),
+    'utf-8'
   );
 
   mensagem = `CSV exportado:\n- ${path.join(pastaDesktop, 'criativos.csv')}\n- ${path.join(
     pastaDesktop,
-    'criativos_detalhado.csv',// caminho completo dos arquivos exportados
+    'criativos_detalhado.csv'
   )}`;
 }
 
 /* ========================== Estatísticas ========================== */
-async function verEstatisticas() {// mostra estatísticas gerais dos criativos
-  if (criativos.length === 0) {
+async function verEstatisticas() {
+  if (listaDeCriativos.length === 0) {
     mensagem = UI.aviso('Nada para calcular.');
     return;
   }
 
-  const totalCriativos = criativos.length;// total de criativos
-  const contagemPorStatus = { planejando: 0, em_andamento: 0, concluido: 0 };// contagem inicial por status
-  let somaTempo = 0;
-  let totalEtapas = 0;
-  let totalEtapasConcluidas = 0;
+  const quantidadeDeCriativos = listaDeCriativos.length;
+  const contagemPorStatus = { planejando: 0, em_andamento: 0, concluido: 0 };
+  let somaDeMinutos = 0;
+  let totalDeEtapas = 0;
+  let totalDeEtapasConcluidas = 0;
 
-  criativos.forEach((criativo) => {// acumula dados
-    contagemPorStatus[criativo.status] = (contagemPorStatus[criativo.status] || 0) + 1;// incrementa o status
-    somaTempo += criativo.tempoGastoMin || 0;// acumula o tempo gasto
+  listaDeCriativos.forEach((criativoItem) => {
+    contagemPorStatus[criativoItem.status] = (contagemPorStatus[criativoItem.status] || 0) + 1;
+    somaDeMinutos += criativoItem.tempoGastoMin || 0;
 
-    const etapas = criativo.etapas || [];// garante que etapas seja um array
-    totalEtapas += etapas.length;// acumula o total de etapas
-    totalEtapasConcluidas += etapas.filter((etapa) => etapa.concluida).length;// acumula as etapas concluídas
+    const etapas = criativoItem.etapas || [];
+    totalDeEtapas += etapas.length;
+    totalDeEtapasConcluidas += etapas.filter((etapaItem) => etapaItem.concluida).length;
   });
 
-  const mediaTempo = totalCriativos ? Math.round(somaTempo / totalCriativos) : 0;// média de tempo por criativo
-  const progressoGeral = totalEtapas
-    ? Math.round((totalEtapasConcluidas / totalEtapas) * 100)
+  const mediaDeMinutos = quantidadeDeCriativos
+    ? Math.round(somaDeMinutos / quantidadeDeCriativos)
     : 0;
-  const barras = (n) => '█'.repeat(n);// função para gerar barras visuais
+  const progressoGeral =
+    totalDeEtapas ? Math.round((totalDeEtapasConcluidas / totalDeEtapas) * 100) : 0;
+  const desenharBarra = (numero) => '█'.repeat(numero);
 
   console.clear();
   console.log(UI.titulo('Estatísticas') + '\n');
-  console.log(`Criativos: ${totalCriativos}`);
-  console.log(`Tempo total: ${somaTempo} min (média ${mediaTempo} min/criativo)`);
+  console.log(`Criativos: ${quantidadeDeCriativos}`);
+  console.log(`Tempo total: ${somaDeMinutos} min (média ${mediaDeMinutos} min/criativo)`);
   console.log(`Progresso geral de etapas: ${progressoGeral}%\n`);
   console.log(`Status:
-  planejando   ${contagemPorStatus.planejando} ${chalk.yellow(barras(contagemPorStatus.planejando))}
-  em_andamento ${contagemPorStatus.em_andamento} ${chalk.cyan(barras(contagemPorStatus.em_andamento))}
-  concluido    ${contagemPorStatus.concluido} ${chalk.green(barras(contagemPorStatus.concluido))}\n`);
+  planejando   ${contagemPorStatus.planejando} ${chalk.yellow(desenharBarra(contagemPorStatus.planejando))}
+  em_andamento ${contagemPorStatus.em_andamento} ${chalk.cyan(desenharBarra(contagemPorStatus.em_andamento))}
+  concluido    ${contagemPorStatus.concluido} ${chalk.green(desenharBarra(contagemPorStatus.concluido))}\n`);
   await input({ message: 'Enter para voltar' });
 }
 
 /* ========================== Remover (multi) ========================== */
 async function removerCriativo() {
-  if (criativos.length === 0) {
+  if (listaDeCriativos.length === 0) {
     mensagem = UI.aviso('Não há criativos para remover.');
     return;
   }
 
-  const idsSelecionados = await checkboxFixo({
-    message: 'Selecione criativos para remover (Espaço marca, Enter confirma):',
-    choices: criativos.map((criativo) => ({ name: `#${criativo.id} ${criativo.nome}`, value: criativo.id })),
+  const idsSelecionadosParaRemocao = await checkboxBonito({
+    message: 'Selecione criativos para remover',
+    choices: listaDeCriativos.map((criativoItem) =>
+      criarOpcao({
+        icone: '🗑️',
+        cor: chalk.white,
+        rotulo: `#${criativoItem.id} ${criativoItem.nome}`,
+        valor: criativoItem.id,
+      })
+    ),
     instructions: false,
   });
-  if (!idsSelecionados || idsSelecionados.length === 0) {
+  if (!idsSelecionadosParaRemocao || idsSelecionadosParaRemocao.length === 0) {
     mensagem = UI.aviso('Nada selecionado.');
     return;
   }
 
-  const confirmacao = await selectFixo({
-    message: `Confirmar remoção de ${idsSelecionados.length} item(ns)?`,
+  const confirmacao = await selectBonito({
+    message: `Confirmar remoção de ${idsSelecionadosParaRemocao.length} item(ns)?`,
     choices: [
-      { name: 'Não', value: 'n' },
-      { name: 'Sim, remover', value: 's' },
+      criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Não', valor: 'n' }),
+      criarOpcao({ icone: '🗑️', cor: chalk.red, rotulo: 'Sim, remover', valor: 's' }),
     ],
   });
   if (confirmacao !== 's') {
@@ -679,68 +791,51 @@ async function removerCriativo() {
     return;
   }
 
-  criativos = criativos.filter((criativo) => !idsSelecionados.includes(criativo.id));// remove os selecionados
+  listaDeCriativos = listaDeCriativos.filter(
+    (criativoItem) => !idsSelecionadosParaRemocao.includes(criativoItem.id)
+  );
   mensagem = UI.ok('Criativos removidos.');
 }
 
 /* ========================== Loop principal ========================== */
 async function start() {
-  await carregarCriativos();
-  await backupAutomatico();
+  await carregarCriativosDoArquivo();
+  await criarBackupAutomatico();
 
   while (true) {
-    banner();
-    await salvarCriativos();
+    exibirBanner();
+    await salvarCriativosNoArquivo();
 
-    const opcao = await selectFixo({
-      message: 'Menu >',
+    const opcaoEscolhida = await selectBonito({
+      message: 'Menu',
       choices: [
-        { name: '🦙--Cadastrar criativo', value: 'cad' },
-        { name: '🚩--Etapas', value: 'etp' },
-        { name: '✨--Inspirações', value: 'insp' },
-        { name: '⏳--Tempo', value: 'tmp' },
-        { name: '📃--Listar/Filtrar criativos', value: 'list' },
-        { name: '🔎--Buscar', value: 'busca' },
-        { name: '📈--Estatísticas', value: 'stats' },
-        { name: '📄--Exportar CSV', value: 'csv' },
-        { name: '🖼️ --Galeria (concluídos)', value: 'gal' },
-        { name: '❌--Remover criativos', value: 'del' },
-        { name: 'Sair', value: 'bye' },
+        criarOpcao({ icone: '🦙', cor: chalk.cyan, rotulo: 'Cadastrar criativo', valor: 'cad', dica: '[novo]' }),
+        criarOpcao({ icone: '🚩', cor: chalk.red, rotulo: 'Etapas', valor: 'etp' }),
+        criarOpcao({ icone: '✨', cor: chalk.yellow, rotulo: 'Inspirações', valor: 'insp' }),
+        criarOpcao({ icone: '⏳', cor: chalk.magenta, rotulo: 'Tempo', valor: 'tmp' }),
+        criarOpcao({ icone: '📃', cor: chalk.white, rotulo: 'Listar/Filtrar criativos', valor: 'list' }),
+        criarOpcao({ icone: '🔎', cor: chalk.green, rotulo: 'Buscar', valor: 'busca' }),
+        criarOpcao({ icone: '📈', cor: chalk.blue, rotulo: 'Estatísticas', valor: 'stats' }),
+        criarOpcao({ icone: '📄', cor: chalk.cyan, rotulo: 'Exportar CSV', valor: 'csv' }),
+        criarOpcao({ icone: '🖼️', cor: chalk.white, rotulo: 'Galeria (concluídos)', valor: 'gal' }),
+        criarOpcao({ icone: '❌', cor: chalk.red, rotulo: 'Remover criativos', valor: 'del' }),
+        criarOpcao({ icone: '↩︎', cor: chalk.gray, rotulo: 'Sair', valor: 'bye' }),
       ],
     });
 
-    switch (opcao) {
-      case 'cad':
-        await cadastrarCriativo();
-        break;
-      case 'etp':
-        await gerenciarEtapas();
-        break;
-      case 'insp':
-        await gerenciarInspiracoes();
-        break;
-      case 'tmp':
-        await registrarTempo();
-        break;
-      case 'list':
-        await listarOuFiltrarCriativos();
-        break;
-      case 'busca':
-        await buscarCriativos();
-        break;
-      case 'stats':
-        await verEstatisticas();
-        break;
-      case 'csv':
-        await exportarCSV();
-        break;
-      case 'gal':
-        await verGaleria();
-        break;
-      case 'del':
-        await removerCriativo();
-        break;
+    switch (opcaoEscolhida) {
+      case 'cad': await cadastrarCriativo(); break;
+      case 'etp': await gerenciarEtapas(); break;
+      case 'insp': await gerenciarInspiracoes(); break;
+      case 'tmp': await registrarTempo(); break;
+      case 'list': await listarOuFiltrarCriativos(); break;
+      case 'busca': await buscarCriativos(); break;
+      case 'stats': await verEstatisticas(); break;
+      case 'csv': await exportarCSV(); break;
+      case 'gal': await verGaleria(); break;
+      case 'del': await removerCriativo(); break;
       case 'bye':
+        limparTela(true);
         console.log('\n-----------------------');
         console.log(chalk.bold('Até a próxima!'));
         console.log('-----------------------\n');
